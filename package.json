@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import tsx --test src/lib/allocation/engine.test.ts",
+    "typecheck": "tsc --noEmit",
+    "mcp": "tsx mcp/server.ts"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",

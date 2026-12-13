@@ -17,14 +17,26 @@ import {
   TriangleAlert,
   Waves,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   InvestigationResponseSchema,
   type InvestigationResponse,
   type Scenario,
 } from "@/lib/emergency/schema";
+import { OperationsPanels } from "@/components/operations-panels";
 
 type CommandCenterProps = { scenario: Scenario };
+
+const NAV = [
+  { id: "overview", label: "Command centre", icon: <Activity size={16} /> },
+  { id: "situation", label: "Situation", icon: <MapPin size={16} /> },
+  { id: "supplies", label: "Supply picture", icon: <PackageCheck size={16} /> },
+  { id: "map", label: "Operations map", icon: <Waves size={16} /> },
+  { id: "workflow", label: "Agent workflow", icon: <Bot size={16} /> },
+  { id: "allocation", label: "Allocation", icon: <Droplets size={16} /> },
+  { id: "redteam", label: "Red Team", icon: <TriangleAlert size={16} /> },
+  { id: "dispatch", label: "Dispatch", icon: <Radio size={16} /> },
+];
 const numberFormat = new Intl.NumberFormat("en-US");
 
 function readErrorMessage(value: unknown): string | null {
@@ -52,13 +64,33 @@ export function CommandCenter({ scenario }: CommandCenterProps) {
   const [investigation, setInvestigation] = useState<InvestigationResponse | null>(null);
   const [isInvestigating, setIsInvestigating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState("overview");
+  const clickLock = useRef(0);
+  const selectSection = (id: string, at: number) => { clickLock.current = at; setActiveId(id); };
+
+  // Scroll-spy: highlight the section nearest the top of the viewport.
+  useEffect(() => {
+    const onScroll = () => {
+      if (clickLock.current && performance.now() - clickLock.current < 1200) return; // a nav click wins over smooth-scroll updates
+      let current = "overview";
+      for (const item of NAV) {
+        const el = document.getElementById(item.id);
+        if (el && el.getBoundingClientRect().top <= 140) current = item.id;
+      }
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) current = NAV[NAV.length - 1].id;
+      setActiveId(current);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const affectedPopulation = scenario.communities.reduce((total, item) => total + item.population, 0);
   const waterUnits = scenario.warehouses.reduce((total, item) => total + item.waterUnits, 0);
   const medicalKits = scenario.warehouses.reduce((total, item) => total + item.medicalKits, 0);
   const criticalCount = scenario.communities.filter((item) => item.urgency === "critical").length;
 
-  async function launchInvestigation() {
+  async function launchInvestigation(): Promise<boolean> {
     setIsInvestigating(true);
     setErrorMessage(null);
     try {
@@ -74,8 +106,10 @@ export function CommandCenter({ scenario }: CommandCenterProps) {
       const parsed = InvestigationResponseSchema.safeParse(payload);
       if (!parsed.success) throw new Error("The returned assessment did not pass validation. Please retry.");
       setInvestigation(parsed.data);
+      return true;
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "The investigation could not be completed. Please retry.");
+      return false;
     } finally {
       setIsInvestigating(false);
     }
@@ -90,14 +124,11 @@ export function CommandCenter({ scenario }: CommandCenterProps) {
         </a>
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="side-nav">
-          <a className="side-nav-link active" href="#overview" aria-current="page"><Activity size={16} /><span>Command centre</span><i className="nav-indicator" /></a>
-          <a className="side-nav-link" href="#situation"><MapPin size={16} /><span>Situation</span></a>
-          <a className="side-nav-link" href="#supplies"><PackageCheck size={16} /><span>Supply picture</span></a>
-          <a className="side-nav-link" href="#activity"><Radio size={16} /><span>Agent activity</span></a>
+          {NAV.map((item) => <a key={item.id} className={`side-nav-link ${activeId === item.id ? "active" : ""}`} href={`#${item.id}`} aria-current={activeId === item.id ? "location" : undefined} onClick={(e) => selectSection(item.id, e.timeStamp)}>{item.icon}<span>{item.label}</span>{activeId === item.id ? <i className="nav-indicator" /> : null}</a>)}
         </nav>
         <div className="sidebar-spacer" />
         <div className="sidebar-scenario"><span className="sidebar-scenario-icon"><Waves size={15} /></span><div><small>ACTIVE SCENARIO</small><strong>Lower Koba flood</strong></div><span className="pulse-dot" aria-label="Scenario active" /></div>
-        <div className="sidebar-footer"><span className="simulation-mini"><i /> SIMULATION MODE</span><span className="version-label">PHASE 01 · FOUNDATION</span></div>
+        <div className="sidebar-footer"><span className="simulation-mini"><i /> SIMULATION MODE</span><span className="version-label">PHASE 02 · OPERATIONS</span></div>
       </aside>
 
       <div className="workspace">
@@ -106,7 +137,7 @@ export function CommandCenter({ scenario }: CommandCenterProps) {
           <div className="topbar-right"><span className="topbar-environment"><i /> Fictional demo</span><span className="topbar-divider" /><span className="operator-avatar" aria-label="Operations desk">OD</span></div>
         </header>
         <nav className="mobile-nav" aria-label="Dashboard sections">
-          <a href="#overview" aria-current="page">Overview</a><a href="#situation">Situation</a><a href="#supplies">Supply picture</a><a href="#activity">Agent activity</a>
+          {NAV.map((item) => <a key={item.id} href={`#${item.id}`} className={activeId === item.id ? "active" : ""} aria-current={activeId === item.id ? "location" : undefined} onClick={(e) => selectSection(item.id, e.timeStamp)}>{item.label}</a>)}
         </nav>
 
         <main className="main-content">
@@ -183,7 +214,7 @@ export function CommandCenter({ scenario }: CommandCenterProps) {
                 <div className="investigation-heading"><span className="agent-icon"><Bot size={18} /></span><span className="agent-label">GEMINI INVESTIGATION</span></div>
                 <h2 id="investigation-title">Move from signals to clarity.</h2>
                 <p>Review the fictional situation snapshot and surface priorities, risk signals and critical information gaps.</p>
-                <button className="investigate-button" type="button" onClick={launchInvestigation} disabled={isInvestigating}>
+                <button className="investigate-button" type="button" onClick={() => { void launchInvestigation(); }} disabled={isInvestigating}>
                   {isInvestigating ? <><RefreshCw className="spin-icon" size={16} /> Investigating scenario…</> : investigation ? <>Run investigation again <ArrowUpRight size={16} /></> : <>Start emergency assessment <ArrowUpRight size={16} /></>}
                 </button>
                 <div className="investigation-assurance"><Check size={12} /> No live sources · no dispatch actions</div>
@@ -197,7 +228,7 @@ export function CommandCenter({ scenario }: CommandCenterProps) {
                   <div className="warehouse-title"><i className={`warehouse-status status-${warehouse.status}`} /><strong>{warehouse.name}</strong><span className={`warehouse-state state-${warehouse.status}`}>{warehouse.status}</span></div>
                   <div className="warehouse-stockline"><span><Droplets size={12} /> {numberFormat.format(warehouse.waterUnits)} water</span><span><HeartPulse size={12} /> {warehouse.medicalKits} medical</span></div>
                 </div>)}</div>
-                <div className="resource-note">Reported stock only · counts not verified · no allocation has been made.</div>
+                <div className="resource-note">Reported stock only · counts not verified · see the deterministic allocation below.</div>
               </section>
 
               <section className="panel signal-panel">
@@ -212,7 +243,8 @@ export function CommandCenter({ scenario }: CommandCenterProps) {
               <ActivityPanel investigation={investigation} isInvestigating={isInvestigating} />
             </aside>
           </div>
-          <footer className="page-footer"><span><b>R</b> RELIEFROUTER <i /> From disaster signals to coordinated action.</span><span>HUMANITARIAN RESPONSE INTELLIGENCE <b>·</b> PHASE 01</span></footer>
+          <OperationsPanels onInvestigate={launchInvestigation} />
+          <footer className="page-footer"><span><b>R</b> RELIEFROUTER <i /> From disaster signals to coordinated action.</span><span>HUMANITARIAN RESPONSE INTELLIGENCE <b>·</b> PHASE 02</span></footer>
         </main>
       </div>
     </div>
