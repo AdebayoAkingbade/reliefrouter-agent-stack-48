@@ -54,9 +54,10 @@ export function OperationsPanels({ onInvestigate }: { onInvestigate: () => Promi
     try {
       if (withReasoning) {
         mark("reason", "running"); note("REASON: requesting Gemini assessment");
-        const ok = await onInvestigate();
+        // Never let the model block the plan: give Gemini 12 s, then continue with the engine.
+        const ok = await Promise.race([onInvestigate(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 12_000))]);
         mark("reason", ok ? "done" : "failed");
-        note(ok ? "REASON: assessment validated" : "REASON: Gemini unavailable; continuing with deterministic engine only", ok);
+        note(ok ? "REASON: Gemini assessment validated" : "REASON: Gemini did not return a valid assessment within 12 s; continuing with the deterministic engine", ok);
       } else { mark("reason", "skipped"); note("REASON: skipped by operator"); }
       mark("plan", "running"); note("PLAN: scenario mapped to engine input (3 communities, 2 warehouses)"); mark("plan", "done");
       mark("allocate", "running");
